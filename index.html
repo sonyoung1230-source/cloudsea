@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雲海偵測器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0d1420);--card:light-dark(#fff,#152033);--ink:light-dark(#122033,#e8eef6);--mute:light-dark(#5a6b80,#9fb0c4);--line:light-dark(#dbe3ec,#26354c);--sky:#1d3f66;--sky2:#2f5f8f;--sun:#ff7a45;--good:#1f9d6b;--mid:#e0a526;--bad:#c94c4c;--t:#2f6fdb;--td:#d93a3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sky);color:#fff}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:center;padding:28px 0 0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 10px;font-weight:900}
+.lead{color:#d6e3f2;margin:0 0 18px;max-width:34em}
+#scene{width:100%;height:auto;display:block}
+form{background:rgba(255,255,255,.08);border-radius:14px;padding:14px;display:grid;gap:10px;margin-bottom:24px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row>*{flex:1 1 140px}
+label{font-size:13px;color:#cfe0f3;display:grid;gap:3px}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid #4b6f96;padding:8px 10px;background:#fff;color:#122033}
+button{background:var(--sun);border-color:var(--sun);color:#fff;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:#fff;border-color:#7d9cbf}
+:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+#hits{display:flex;flex-wrap:wrap;gap:6px}
+#hits button{min-height:36px;font-size:14px;font-weight:500;background:#fff;color:#122033;border-color:#c7d4e2;flex:none}
+main{padding:22px 0 50px}
+h2{font-size:24px;margin:28px 0 10px;line-height:1.2}
+.sum{font-size:18px;margin:0 0 14px}
+#days{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.day{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;text-align:left;color:var(--ink);font-weight:400;display:grid;gap:4px}
+.day[aria-pressed=true]{border-color:var(--sun)}
+.day b{font-size:15px}
+.pct{font-size:34px;font-weight:900;line-height:1}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%}
+.small{font-size:13px;color:var(--mute)}
+#hours{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;margin:10px 0 4px}
+#hours button{min-height:46px;padding:0;border:0;border-radius:4px;font-size:11px;color:#fff;font-weight:700;display:flex;align-items:flex-end;justify-content:center}
+#hours button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+.detail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+#snd{width:100%;height:380px;display:block}
+.facts{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.facts li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+.facts li span:last-child{font-weight:700;text-align:end}
+.verdict{font-size:20px;font-weight:800;margin:0 0 6px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.how div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.how h3{margin:0 0 4px;font-size:17px}
+a{color:var(--t)}
+#msg{color:#ffd9c7;min-height:1.4em;margin:0;font-size:14px}
+.err{color:var(--bad)}
+@media(max-width:760px){.hero,.detail{grid-template-columns:minmax(0,1fr)}#hours button{font-size:0}#hours button:nth-child(3n+1){font-size:10px}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap hero">
+  <div>
+   <h1>雲海偵測器</h1>
+   <p class="lead">用預報模式的「虛擬探空」，找出水氣層頂與逆溫層的高度，再和你站的海拔比較：雲頂在你腳下、上方又乾又穩，就有雲海。</p>
+  </div>
+  <svg id="scene" viewBox="0 0 600 260" role="img" aria-label="山峰與雲海示意，雲層高度依預報變化"></svg>
+ </div>
+ <div class="wrap">
+  <form id="f">
+   <div class="row">
+    <label>熱門山點<select id="preset"></select></label>
+    <label>或搜尋地名<input id="q" placeholder="例如：合歡山、Alishan"></label>
+    <button type="button" class="ghost" id="find" style="flex:0 0 auto">搜尋</button>
+   </div>
+   <div id="hits"></div>
+   <div class="row">
+    <label>緯度<input id="lat" inputmode="decimal" required></label>
+    <label>經度<input id="lon" inputmode="decimal" required></label>
+    <label>觀景點海拔（公尺）<input id="elev" inputmode="numeric" placeholder="留空用地形資料"></label>
+    <label>預報模式<select id="model">
+     <option value="best_match">自動（最佳組合）</option>
+     <option value="ecmwf_ifs025">ECMWF IFS</option>
+     <option value="gfs_seamless">GFS</option>
+     <option value="jma_seamless">日本 JMA</option>
+    </select></label>
+    <button id="go" style="flex:0 0 auto">偵測雲海</button>
+   </div>
+   <p id="msg" aria-live="polite"></p>
+  </form>
+ </div>
+</header>
+
+<main class="wrap">
+ <h2 id="title">選一座山開始</h2>
+ <p class="sum" id="sum">機率以每天清晨 05–08 時最好的一小時為準。</p>
+ <div id="days"></div>
+
+ <section id="dsec" hidden>
+  <h2 id="dtitle"></h2>
+  <p class="small">每格是一小時，顏色越綠機率越高。點一格看那個時間的虛擬探空圖。</p>
+  <div id="hours"></div>
+  <div class="detail">
+   <div class="panel"><svg id="snd" role="img" aria-label="虛擬探空圖：藍線為氣溫，紅線為露點"></svg>
+    <p class="small">藍線是氣溫、紅線是露點。兩線貼在一起是雲，往上突然分開成「八字」的地方就是雲頂；橘線是你的海拔。</p></div>
+   <div class="panel"><p class="verdict" id="verdict"></p><p class="small" id="why"></p><ul class="facts" id="facts"></ul></div>
+  </div>
+ </section>
+
+ <h2>判斷方法</h2>
+ <div class="how">
+  <div><h3>1. 要有夠厚的水氣</h3><p>氣溫與露點差在 2°C 內（相對濕度約 88% 以上）視為雲層。前一天下過雨、吹東北季風時，低層水氣最足。</p></div>
+  <div><h3>2. 要有逆溫層當鍋蓋</h3><p>雲頂之上氣溫不降反升，或幾乎不降，水氣衝不上去就只能攤平成雲海。冬季高壓迴流與夜間輻射冷卻最常見。</p></div>
+  <div><h3>3. 雲頂要在你腳下</h3><p>兩線分開的高度約等於雲頂。你站得比雲頂高 100–1500 公尺最理想；比雲頂低就是在濃霧裡看白牆。</p></div>
+  <div><h3>4. 上方要乾、風要小</h3><p>雲頂以上要明顯變乾，山頂風速最好在每秒 5 公尺內，雲面才平整；中高雲多會擋住日出光線。</p></div>
+ </div>
+ <p class="small">全球模式的垂直層次很粗（約 500 公尺一層），台灣地形破碎，雲頂可能差到數百公尺，請當作參考。出發前一晚可用實測資料再確認：中央氣象署<a href="https://www.cwa.gov.tw/V8/C/W/OBS_Sounding.html">探空斜溫圖</a>（20:00 那筆看隔天清晨），追合歡山、阿里山、太平山優先看花蓮站 46699；或看懷俄明大學的<a href="https://weather.uwyo.edu/upperair/sounding.html">探空資料</a>。預報資料來自 <a href="https://open-meteo.com/">Open-Meteo</a>。</p>
+</main>
+
+<script>
+{
+const P=[
+ ['合歡山主峰',24.1446,121.2716,3417],['合歡山北峰',24.1817,121.2814,3422],['武嶺',24.1371,121.2758,3275],['石門山（合歡）',24.1468,121.2865,3237],
+ ['玉山主峰',23.4700,120.9573,3952],['鹿林山',23.4775,120.8961,2862],['阿里山祝山觀日',23.5103,120.8158,2451],['雪山主峰',24.3833,121.2317,3886],
+ ['南湖大山',24.3617,121.4392,3742],['奇萊主山北峰',24.1225,121.3289,3607],['大霸尖山',24.4583,121.2583,3492],['向陽山（嘉明湖）',23.2899,121.0160,3602],
+ ['北大武山',22.6264,120.7597,3092],['鳶嘴山',24.2305,121.0094,2180],['加里山',24.5405,121.0928,2220],['塔曼山（拉拉山）',24.7166,121.4433,2130],
+ ['太平山莊',24.5110,121.5030,1950],['七星山',25.1700,121.5486,1120],['基隆山（九份）',25.1222,121.8619,588]
+];
+const LV=[1000,975,950,925,900,850,800,700,600,500];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col=p=>p>=60?'var(--good)':p>=35?'var(--mid)':p>=15?'#8a9bb0':'var(--bad)';
+let D=null,sel={day:0,h:6},name='';
+
+$('preset').innerHTML='<option value="">— 選擇 —</option>'+P.map((p,i)=>`<option value="${i}">${p[0]}（${p[3]} m）</option>`).join('');
+$('preset').onchange=e=>{const p=P[e.target.value];if(!p)return;name=p[0];$('lat').value=p[1];$('lon').value=p[2];$('elev').value=p[3];run()};
+
+$('find').onclick=async()=>{
+ const q=$('q').value.trim();if(!q)return;
+ const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+ if(m){$('lat').value=m[1];$('lon').value=m[2];$('elev').value='';name=q;run();return}
+ $('msg').textContent='搜尋中…';
+ try{
+  const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=zh&name='+encodeURIComponent(q));
+  const j=await r.json();const res=j.results||[];
+  $('msg').textContent=res.length?'選一個地點：':'找不到這個地名，可直接輸入「緯度,經度」，例如 24.14,121.27';
+  $('hits').innerHTML='';
+  res.forEach(x=>{const b=document.createElement('button');b.type='button';
+   b.textContent=`${x.name}${x.admin1?'・'+x.admin1:''}${x.country?'・'+x.country:''}${x.elevation!=null?'（'+Math.round(x.elevation)+' m）':''}`;
+   b.onclick=()=>{name=x.name;$('lat').value=x.latitude.toFixed(4);$('lon').value=x.longitude.toFixed(4);$('elev').value=x.elevation!=null?Math.round(x.elevation):'';$('hits').innerHTML='';run()};
+   $('hits').appendChild(b)});
+ }catch(e){$('msg').textContent='搜尋失敗：'+e.message}
+};
+$('q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('find').click()}};
+$('f').onsubmit=e=>{e.preventDefault();if(!name)name=`${$('lat').value}, ${$('lon').value}`;run()};
+
+async function run(){
+ const lat=+$('lat').value,lon=+$('lon').value;
+ if(!isFinite(lat)||!isFinite(lon)||!$('lat').value){$('msg').textContent='請輸入緯度與經度';return}
+ try{localStorage.setItem('cloudsea',JSON.stringify({lat,lon,elev:$('elev').value,name,model:$('model').value}))}catch(e){}
+ const v=[];for(const p of LV)for(const k of['temperature','relative_humidity','dew_point','geopotential_height','wind_speed'])v.push(`${k}_${p}hPa`);
+ v.push('precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high');
+ const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${v.join(',')}&timezone=Asia%2FTaipei&past_days=1&forecast_days=7&wind_speed_unit=ms&models=${$('model').value}`;
+ $('msg').textContent='抓取預報中…';$('go').disabled=true;
+ try{
+  const r=await fetch(u);const j=await r.json();
+  if(j.error)throw new Error(j.reason);
+  if(!$('elev').value)$('elev').value=Math.round(j.elevation);
+  D=analyse(j,+$('elev').value);
+  $('msg').textContent='';
+  const best=D.days.reduce((a,d,i)=>d.am.p>D.days[a].am.p?i:a,0);
+  sel={day:best,h:D.days[best].am.h};
+  render();
+ }catch(e){$('msg').textContent=e instanceof TypeError?'連不到預報資料。若你是在 Claude 裡預覽這個檔案，預覽視窗會擋住對外連線，請先下載，再用 Chrome、Safari 或 Edge 打開。':'抓取失敗：'+e.message}
+ $('go').disabled=false;
+}
+
+function lerp(a,b,f){return a+(b-a)*f}
+function at(L,z,k){ // value of k at height z
+ if(z<=L[0].z)return L[0][k];
+ for(let i=0;i<L.length-1;i++)if(z<=L[i+1].z)return lerp(L[i][k],L[i+1][k],(z-L[i].z)/(L[i+1].z-L[i].z));
+ return L[L.length-1][k];
+}
+function hourScore(j,t,E,rain24){
+ const H=j.hourly;
+ let L=LV.map(p=>({p,z:H[`geopotential_height_${p}hPa`][t],t:H[`temperature_${p}hPa`][t],td:H[`dew_point_${p}hPa`][t],rh:H[`relative_humidity_${p}hPa`][t],ws:H[`wind_speed_${p}hPa`][t]}))
+  .filter(l=>[l.z,l.t,l.td,l.rh].every(x=>x!=null&&isFinite(x))).sort((a,b)=>a.z-b.z);
+ const o={L,E,p:0,top:null,status:'nodata',lapse:null,dry:null};
+ if(L.length<4)return o;
+ L.forEach(l=>{l.s=l.t-l.td;l.m=l.rh>=88||l.s<=2});
+ const rhE=at(L,E,'rh'),sE=at(L,E,'s'),wsE=at(L,E,'ws');
+ o.rhE=rhE;o.ws=wsE;o.rain=H.precipitation[t]||0;o.mid=H.cloud_cover_mid[t];o.high=H.cloud_cover_high[t];o.low=H.cloud_cover_low[t];o.rain24=rain24;
+ // cloud-top transitions: moist level below, drier level above
+ const tops=[];
+ for(let i=0;i<L.length-1;i++)if(L[i].m&&!L[i+1].m){
+  const a=L[i],b=L[i+1],f=Math.max(0,Math.min(1,(a.rh-88)/Math.max(1,a.rh-b.rh)));
+  tops.push({i,z:Math.round(lerp(a.z,b.z,f))});
+ }
+ const inCloud=rhE>=90||sE<=1.5;
+ const below=tops.filter(x=>x.z<E-30);
+ const tp=below[below.length-1];
+ if(inCloud){
+  o.status='fog';const above=tops.find(x=>x.z>=E);o.top=above?above.z:null;
+  o.p=Math.round(Math.max(3,10-(o.rain>0.3?7:0)));
+  return o;
+ }
+ if(!tp){o.status='clear';o.p=o.rain>0.3?2:5;return o}
+ const a=L[tp.i],b=L[tp.i+1];
+ o.top=tp.z;o.gap=E-tp.z;
+ // stability just above the cloud top: lapse rate (°C/km) over next one or two layers
+ const c=L[Math.min(L.length-1,tp.i+2)];
+ const l1=(a.t-b.t)/((b.z-a.z)/1000),l2=(a.t-c.t)/((c.z-a.z)/1000);
+ o.lapse=Math.min(l1,l2);o.dry=b.s;
+ let s=38;
+ s+=o.gap<100?4:o.gap<=1500?16:o.gap<=2500?9:4;
+ s+=o.lapse<=0?22:o.lapse<=3?14:o.lapse<=5?6:0;
+ s+=b.s>=8?10:b.s>=5?6:2;
+ s+=wsE==null?0:wsE<=5?8:wsE<=10?3:wsE>15?-10:0;
+ if(o.mid!=null)s-=o.mid>70?15:o.mid>40?7:0;
+ if(o.high!=null&&o.high>80)s-=5;
+ if(o.rain>0.3)s-=25;
+ if(rain24>=5)s+=5;
+ o.status='sea';o.p=Math.max(2,Math.min(95,Math.round(s)));
+ return o;
+}
+function analyse(j,E){
+ const T=j.hourly.time,pr=j.hourly.precipitation,days=[];
+ const today=T[0].slice(0,10);
+ T.forEach((ts,t)=>{
+  const d=ts.slice(0,10),h=+ts.slice(11,13);
+  let r24=0;for(let k=Math.max(0,t-24);k<t;k++)r24+=pr[k]||0;
+  let day=days.find(x=>x.d===d);if(!day){day={d,hrs:[]};days.push(day)}
+  const o=hourScore(j,t,E,r24);o.h=h;o.ts=ts;day.hrs[h]=o;
+ });
+ const now=new Date(),loc=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+ const out=days.filter(x=>x.d>=loc&&x.hrs.length===24);
+ out.forEach(x=>{
+  const pick=(a,b)=>x.hrs.slice(a,b+1).reduce((m,o)=>o.p>m.p?o:m);
+  x.am=pick(5,8);x.pm=pick(15,18);
+ });
+ return{days:out,E,elev:j.elevation};
+}
+
+const WD='日一二三四五六';
+function dlabel(d){const t=new Date(d+'T00:00:00');return `${t.getMonth()+1}/${t.getDate()}（${WD[t.getDay()]}）`}
+function verdict(o){
+ if(o.status==='nodata')return['沒有資料',''];
+ if(o.status==='fog')return['你在雲裡，看到白牆',o.top?`雲頂約 ${o.top} m，高於你的海拔，往上爬才有機會。`:'你的高度水氣飽和，幾乎看不到東西。'];
+ if(o.status==='clear')return['腳下沒有雲層','低層空氣偏乾，天氣可能晴朗但沒有雲海。'];
+ const g=o.gap,lv=o.p>=60?'雲海機會高':o.p>=35?'有機會出現雲海':'雲海機會偏低';
+ const parts=[`雲頂約 ${o.top} m，在你腳下 ${g} m`];
+ parts.push(o.lapse<=0?'雲頂上方有逆溫層壓住':o.lapse<=3?'雲頂上方大氣很穩定':o.lapse<=5?'雲頂上方稍微穩定':'上方沒有逆溫，雲面可能不平整');
+ if(o.ws>10)parts.push('山頂風大');
+ if(o.mid>70)parts.push('中層雲多可能遮光');
+ if(o.rain>0.3)parts.push('預報有降雨');
+ if(g>2500)parts.push('雲層離你很遠，看起來會比較薄');
+ return[lv,parts.join('，')+'。'];
+}
+function render(){
+ const{days,E}=D;
+ $('title').textContent=`${name}・${E} m 的雲海預報`;
+ const b=days[sel.day];
+ const top3=days.filter(x=>x.am.p>=35).map(x=>dlabel(x.d));
+ $('sum').textContent=top3.length?`最有希望的清晨：${top3.join('、')}。機率以每天 05–08 時最好的一小時為準，下方也列出 15–18 時的夕陽時段。`:'未來幾天清晨都不太有雲海的條件。機率以每天 05–08 時最好的一小時為準。';
+ $('days').innerHTML=days.map((x,i)=>`<button type="button" class="day" data-i="${i}" aria-pressed="${i===sel.day}">
+  <b>${dlabel(x.d)}</b><span class="pct" style="color:${col(x.am.p)}">${x.am.p}%</span>
+  <span class="bar"><i style="width:${x.am.p}%;background:${col(x.am.p)}"></i></span>
+  <span class="small">清晨 ${String(x.am.h).padStart(2,'0')} 時・${esc(verdict(x.am)[0])}</span>
+  <span class="small">傍晚 ${x.pm.p}%</span></button>`).join('');
+ document.querySelectorAll('.day').forEach(el=>el.onclick=()=>{sel.day=+el.dataset.i;sel.h=D.days[sel.day].am.h;render()});
+ $('dsec').hidden=false;
+ $('dtitle').textContent=`${dlabel(b.d)} 每小時`;
+ $('hours').innerHTML=b.hrs.map((o,h)=>`<button type="button" data-h="${h}" aria-pressed="${h===sel.h}" aria-label="${h} 時 ${o.p}%" style="background:${col(o.p)};opacity:${.45+o.p/170}">${h}</button>`).join('');
+ document.querySelectorAll('#hours button').forEach(el=>el.onclick=()=>{sel.h=+el.dataset.h;render()});
+ const o=b.hrs[sel.h],[v,w]=verdict(o);
+ $('verdict').textContent=`${String(sel.h).padStart(2,'0')}:00・${o.p}%・${v}`;$('verdict').style.color=col(o.p);
+ $('why').textContent=w;
+ const f=(x,d,u)=>x==null||!isFinite(x)?'—':x.toFixed(d)+u;
+ $('facts').innerHTML=[
+  ['估計雲頂',o.top!=null?o.top+' m':'—'],['你的海拔',E+' m'],
+  ['你這高度的相對濕度',f(o.rhE,0,'%')],['雲頂上方降溫率',o.lapse==null?'—':o.lapse<=0?'逆溫（'+o.lapse.toFixed(1)+'°C/km）':o.lapse.toFixed(1)+'°C/km'],
+  ['雲頂上方溫度露點差',f(o.dry,1,'°C')],['山頂風速',f(o.ws,1,' m/s')],
+  ['低／中／高雲量',[o.low,o.mid,o.high].map(x=>x==null?'—':x+'%').join('／')],
+  ['過去 24 小時雨量',f(o.rain24,1,' mm')],['這一小時雨量',f(o.rain,1,' mm')]
+ ].map(r=>`<li><span>${r[0]}</span><span>${esc(r[1])}</span></li>`).join('');
+ drawSnd(o);scene(days[sel.day].am);
+}
+
+const svgNS='http://www.w3.org/2000/svg';
+function drawSnd(o){
+ const s=$('snd'),W=s.clientWidth||600,H=380,m={l:52,r:14,t:12,b:34};
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const L=o.L;if(!L||!L.length){s.innerHTML='';return}
+ const zmax=Math.max(o.E+1500,4500),Lc=L.filter(l=>l.z<=zmax+600);
+ const tmin=Math.floor(Math.min(...Lc.map(l=>l.td))/5)*5-2,tmax=Math.ceil(Math.max(...Lc.map(l=>l.t))/5)*5+2;
+ const X=t=>m.l+(t-tmin)/(tmax-tmin)*(W-m.l-m.r),Y=z=>H-m.b-z/zmax*(H-m.t-m.b);
+ let g='';
+ for(let z=0;z<=zmax;z+=1000)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(z)}" y2="${Y(z)}" stroke="currentColor" opacity=".12"/><text x="${m.l-6}" y="${Y(z)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${z}</text>`;
+ for(let t=Math.ceil(tmin/5)*5;t<=tmax;t+=5)g+=`<text x="${X(t)}" y="${H-m.b+18}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">${t}°</text>`;
+ L.filter(l=>l.m&&l.z<=zmax).forEach(l=>g+=`<rect x="${m.l}" width="${W-m.l-m.r}" y="${Y(l.z)-7}" height="14" fill="#9fb4cc" opacity=".22"/>`);
+ const pl=(k,c)=>`<polyline fill="none" stroke="${c}" stroke-width="3.5" stroke-linejoin="round" points="${Lc.map(l=>X(l[k]).toFixed(1)+','+Y(l.z).toFixed(1)).join(' ')}"/>`;
+ g+=pl('td','var(--td)')+pl('t','var(--t)');
+ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(o.E)}" y2="${Y(o.E)}" stroke="var(--sun)" stroke-width="2.5"/><text x="${W-m.r-4}" y="${Y(o.E)-6}" text-anchor="end" font-size="13" font-weight="700" fill="var(--sun)">你的海拔 ${o.E} m</text>`;
+ if(o.top!=null&&o.top<=zmax)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(o.top)}" y2="${Y(o.top)}" stroke="currentColor" stroke-dasharray="6 5" opacity=".7"/><text x="${m.l+6}" y="${Y(o.top)-6}" font-size="13" fill="currentColor">雲頂約 ${o.top} m</text>`;
+ const lt=Lc[Lc.length-1];
+ g+=`<text x="${X(lt.t)+6}" y="${Y(lt.z)+14}" font-size="12" fill="var(--t)" font-weight="700">氣溫</text><text x="${X(lt.td)-6}" y="${Y(lt.z)+14}" text-anchor="end" font-size="12" fill="var(--td)" font-weight="700">露點</text>`;
+ g+=`<text x="12" y="${m.t+8}" font-size="12" fill="currentColor" opacity=".7">m</text>`;
+ s.innerHTML=g;
+}
+function scene(o){
+ // illustration: peak at fixed height, cloud layer at forecast top relative to observer
+ const s=$('scene');let cy=200;
+ if(o&&o.status==='sea'&&o.gap!=null)cy=Math.max(120,Math.min(225,110+o.gap/1500*100));
+ if(o&&o.status==='fog')cy=60;
+ if(o&&o.status==='clear')cy=290;
+ const op=o?Math.max(.55,o.p/100+.3):.85;
+ const wave=(y,a)=>{let d=`M0 ${y}`;for(let x=0;x<=600;x+=40)d+=` Q${x+20} ${y-a} ${x+40} ${y}`;return d+` L600 260 L0 260Z`};
+ s.innerHTML=`<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3f66"/><stop offset="1" stop-color="#ffb37a"/></linearGradient></defs>
+ <rect width="600" height="260" fill="url(#sk)" rx="14"/>
+ <circle cx="470" cy="${Math.min(cy-6,170)}" r="26" fill="#ffd27a"/>
+ <path d="M-10 260 L120 120 L170 150 L250 70 L330 160 L390 130 L470 200 L610 150 L610 260Z" fill="#20354f"/>
+ <path d="M250 70 L272 92 L262 96 L250 86 L236 98 Z" fill="#e9f1fb" opacity=".7"/>
+ <path d="${wave(cy,10)}" fill="#f4f8fc" opacity="${op}"/>
+ <path d="${wave(cy+14,8)}" fill="#ffffff" opacity="${op}"/>
+ <g transform="translate(244 ${Math.min(cy,70)-4})"><circle cx="6" cy="-20" r="4" fill="#ff7a45"/><path d="M6 -16 L6 -4 M6 -4 L1 4 M6 -4 L11 4 M6 -12 L0 -8 M6 -12 L14 -16" stroke="#ff7a45" stroke-width="2.5" stroke-linecap="round" fill="none"/></g>`;
+}
+scene(null);
+try{const s=JSON.parse(localStorage.getItem('cloudsea'));if(s){$('lat').value=s.lat;$('lon').value=s.lon;$('elev').value=s.elev;name=s.name||'';$('model').value=s.model||'best_match';run()}}catch(e){}
+if(!$('lat').value){$('preset').value='0';$('preset').onchange({target:$('preset')})}
+new ResizeObserver(()=>{if(D)drawSnd(D.days[sel.day].hrs[sel.h])}).observe($('snd'));
+}
+</script>
+</body>
+</html>
